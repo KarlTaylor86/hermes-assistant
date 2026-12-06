@@ -77,6 +77,16 @@ nav button.on{color:var(--acc)}
 .desc{white-space:pre-wrap;font-size:14px;color:#cbd5e1;background:var(--bg);border-radius:10px;padding:10px;margin-top:8px}
 .hist td{padding:3px 8px 3px 0;font-size:14px}
 .hist td:first-child{color:var(--mut)}
+.pbtn{flex:1;border-radius:10px;border:1px solid var(--line);background:var(--card2);color:var(--fg);padding:10px 4px;font-size:15px;font-weight:600}
+.pbtn.ok{background:var(--ok);color:#06240f;border-color:var(--ok)}
+.pbtn.no{color:#fca5a5}
+.fab{position:fixed;right:16px;bottom:calc(78px + env(safe-area-inset-bottom));background:var(--acc);color:#1a1200;border:0;border-radius:28px;padding:14px 20px;font-size:16px;font-weight:700;box-shadow:0 6px 20px #0008;z-index:6}
+.fld{margin-top:10px}.fld label{display:block;font-size:13px;color:var(--mut);margin-bottom:4px}
+.fld input,.fld select,.fld textarea{width:100%;background:var(--bg);color:var(--fg);border:1px solid var(--line);border-radius:10px;padding:11px;font-size:17px;font-family:inherit}
+.chk{display:flex;gap:8px;align-items:center;margin-top:12px;font-size:16px}.chk input{width:22px;height:22px}
+.chips{display:flex;flex-wrap:wrap;gap:6px}.chip{background:var(--card2);color:var(--fg);border:1px solid var(--line);border-radius:99px;padding:9px 14px;font-size:15px}
+#busyMsg{position:fixed;top:70px;left:12px;right:12px;z-index:30;display:none;background:var(--card2);border:1px solid var(--acc);border-radius:12px;padding:10px;text-align:center}
+.badge{background:var(--acc);color:#1a1200;border-radius:99px;font-size:11px;padding:0 6px;margin-left:3px;font-weight:700}
 </style>
 </head>
 <body>
@@ -101,6 +111,8 @@ nav button.on{color:var(--acc)}
   <button data-tab="approvals"><b>✓</b>Approvals</button>
 </nav>
 <div id="sheetRoot"></div>
+<div id="busyMsg"></div>
+<button class="fab" id="fab" onclick="openMeetingForm()">+ Meeting</button>
 
 <script>
 'use strict';
@@ -114,9 +126,10 @@ const CFG = {
   proposalsName: 'Hermes Proposals',
   // Locked windows Mon–Fri (school run incl. Karl's stated times). Never suggested as free.
   locked: [['07:50','08:30','School run'],['14:50','15:30','School run']],
-  workday: ['06:00','18:00']
+  workday: ['06:00','18:00'],
+  meetingHours: ['08:30','17:30']
 };
-const VERSION = '1.2.0';
+const VERSION = '2.0.0';
 const DEMO = new URLSearchParams(location.search).has('demo');
 const KEY = DEMO ? 'hermes-assistant-demo' : 'hermes-assistant-v2';
 
@@ -226,6 +239,123 @@ async function patchOwnEvent(ev, body){
   const fresh = await api(url);
   if (priv(fresh).createdBy!=='hermes') throw new Error('Blocked: event was not created by Hermes');
   return api(url, {method:'PATCH', body});
+}
+
+/* ---- Phase 2/3 write layer. Rules: insert only (never edit/move/delete anything Hermes didn't create);
+       deletes are limited to Hermes-created PROPOSALS; every insert is clash-checked first. ---- */
+async function insertEvent(calKey, body, opts={}){
+  const calId = calKey==='primary' ? 'primary' : cals[calKey];
+  if (!['primary','training'].includes(calKey) || !calId) throw new Error('Blocked: calendar not allowed');
+  body.extendedProperties = {private:Object.assign({}, ((body.extendedProperties||{}).private)||{}, {createdBy:'hermes'})};
+  const q=new URLSearchParams({sendUpdates: opts.sendUpdates||'none'}); if (opts.meet) q.set('conferenceDataVersion','1');
+  return api('/calendars/'+encodeURIComponent(calId)+'/events?'+q, {method:'POST', body});
+}
+async function deleteProposal(ev){
+  if (!cals.proposals || ev._cal!==cals.proposals) throw new Error('Blocked: only proposals can be removed');
+  const url='/calendars/'+encodeURIComponent(cals.proposals)+'/events/'+encodeURIComponent(ev.id);
+  const fresh=await api(url);
+  if (priv(fresh).createdBy!=='hermes') throw new Error('Blocked: proposal was not created by Hermes');
+  return api(url, {method:'DELETE'});
+}
+function lockedClash(start,end){
+  const d=startOfDay(start), wd=(d.getDay()+6)%7, out=[];
+  if (wd<5) CFG.locked.forEach(([a,b,n])=>{ if (start<atTime(d,b) && end>atTime(d,a)) out.push(n+' '+a+'–'+b); });
+  return out;
+}
+/* Fresh check against Google: returns {own:[...reasons that BLOCK], others:[emails busy]} */
+async function checkSlot(start,end,emails=[]){
+  const own=lockedClash(start,end);
+  const items=[{id:'primary'}].concat(cals.training?[{id:cals.training}]:[]).concat(emails.map(e=>({id:e})));
+  const fb=await api('/freeBusy',{method:'POST',body:{timeMin:start.toISOString(),timeMax:end.toISOString(),timeZone:CFG.tz,items}});
+  const others=[];
+  for (const [id,c] of Object.entries(fb.calendars||{})){
+    if (!(c.busy||[]).length) continue;
+    if (id==='primary' || id===cals.training || id===CFG.hint) own.push(id===cals.training?'a gym session':'something already in your calendar');
+    else others.push(id);
+  }
+  return {own:[...new Set(own)],others};
+}
+function meetingBody(title, start, end, emails, meet, desc, kind){
+  const b={summary:title, description:desc||'', start:{dateTime:start.toISOString(),timeZone:CFG.tz}, end:{dateTime:end.toISOString(),timeZone:CFG.tz},
+    extendedProperties:{private:{kind}}};
+  if (kind==='gym') b.reminders={useDefault:false,overrides:[{method:'popup',minutes:15}]};
+  if (emails.length) b.attendees=emails.map(email=>({email}));
+  if (meet) b.conferenceData={createRequest:{requestId:'hermes-'+Date.now()+'-'+Math.random().toString(36).slice(2,8),conferenceSolutionKey:{type:'hangoutsMeet'}}};
+  return b;
+}
+/* Approve = Karl's permission. Books the real event, then removes the proposal. */
+async function approveProposal(id, newStart){
+  if (approving) return;
+  const p=cachedEvents().find(e=>e.id===id && e._prop); if (!p) return;
+  approving=true; try{ await approveOne(p,newStart); } finally{ approving=false; }
+}
+async function approveOne(p,newStart){
+  const pv=priv(p), type=pv.propType==='meeting'?'meeting':'gym';
+  const start=newStart||evStart(p), end=new Date(start.getTime()+(evEnd(p)-evStart(p)));
+  const emails=(pv.attendees||'').split(',').map(x=>x.trim()).filter(Boolean);
+  setBusyMsg('Checking the slot is still free…');
+  try{
+    const c=await checkSlot(start,end,type==='meeting'?emails:[]);
+    if (c.own.length){ setBusyMsg(''); alert('Not booked: this time now clashes with '+c.own.join(', ')+'.\nUse "Change time" to pick a free slot.'); return; }
+    if (c.others.length && !confirm(c.others.join(', ')+' '+(c.others.length>1?'are':'is')+' busy then. Book anyway?')){ setBusyMsg(''); return; }
+    if (type==='meeting'){
+      const msg=emails.length?'This books the meeting in your calendar and SENDS INVITES to:\n'+emails.join('\n'):'This books the meeting in your calendar (no invites).';
+      if (!confirm(msg+'\n\n'+dLabel(start)+' '+hm(start)+'–'+hm(end)+'\nContinue?')){ setBusyMsg(''); return; }
+      await insertEvent('primary', meetingBody(p.summary,start,end,emails,pv.meet==='1',p.description,'meeting'), {sendUpdates:emails.length?'all':'none', meet:pv.meet==='1'});
+    } else {
+      await insertEvent('training', meetingBody(p.summary,start,end,[],false,'','gym'));
+    }
+    await deleteProposal(p);
+    await refresh(); setBusyMsg(''); toastOk('Booked: '+p.summary+' · '+dLabel(start)+' '+hm(start));
+  }catch(e){ setBusyMsg(''); toastErr(e.message); }
+}
+async function rejectProposal(id){
+  const p=cachedEvents().find(e=>e.id===id && e._prop); if (!p) return;
+  if (!confirm('Reject "'+p.summary+'"? Nothing will be booked.')) return;
+  try{ await deleteProposal(p); await refresh(); render(); toastOk('Rejected: '+p.summary); }catch(e){ toastErr(e.message); }
+}
+let approving=false;
+async function approveAllGym(){
+  if (approving) return; approving=true;
+  try{ await refresh(); } catch(e){ approving=false; toastErr(e.message); return; }
+  const gyms=cachedEvents().filter(e=>e._prop && priv(e).propType!=='meeting' && evStart(e)>new Date());
+  if (!gyms.length || !confirm('Approve all '+gyms.length+' gym sessions? Each slot is checked first; any clash is skipped.')){ approving=false; render(); return; }
+  let ok=0, skipped=[];
+  for (const p of gyms){
+    try{ const c=await checkSlot(evStart(p),evEnd(p)); if (c.own.length){ skipped.push(dLabel(evStart(p))); continue; }
+      await insertEvent('training', meetingBody(p.summary,evStart(p),evEnd(p),[],false,'','gym')); await deleteProposal(p); ok++; }
+    catch(e){ skipped.push(dLabel(evStart(p))+' ('+e.message+')'); }
+  }
+  approving=false; await refresh(); render(); toastOk('Booked '+ok+' gym session'+(ok===1?'':'s')+(skipped.length?'. Skipped (clash): '+skipped.join(', '):''));
+}
+
+/* ---- free-slot finder (Phase 3) ---- */
+function busyFrom(evs, d){
+  const a=startOfDay(d), b=addDays(a,1);
+  const bl=evs.filter(e=>e.start.dateTime && !e._prop && e.transparency!=='transparent').map(e=>[evStart(e),evEnd(e)]).filter(([s,e])=>s<b&&e>a);
+  if ((d.getDay()+6)%7<5) CFG.locked.forEach(([x,y])=>bl.push([atTime(d,x),atTime(d,y)]));
+  return bl;
+}
+function slotsOn(d, mins, blocks){
+  const out=[]; const end=atTime(d,CFG.meetingHours[1]); const now=new Date();
+  for (let s=atTime(d,CFG.meetingHours[0]); s.getTime()+mins*60000<=end.getTime(); s=new Date(s.getTime()+15*60000)){
+    const e=new Date(s.getTime()+mins*60000); if (s<now) continue;
+    if (!blocks.some(([a,b])=>s<b && e>a)) out.push(s);
+  }
+  return out;
+}
+async function findTimes(dateStr, mins, emails, days=5){
+  const d0=new Date(dateStr+'T00:00:00'); const dates=[]; let d=d0;
+  while (dates.length<days){ if ((d.getDay()+6)%7<5) dates.push(d); d=addDays(d,1); }
+  const from=dates[0], to=addDays(dates[dates.length-1],1);
+  const evs=await loadRange(from,to);
+  let others={};
+  if (emails.length){
+    const fb=await api('/freeBusy',{method:'POST',body:{timeMin:from.toISOString(),timeMax:to.toISOString(),timeZone:CFG.tz,items:emails.map(e=>({id:e}))}});
+    for (const [id,c] of Object.entries(fb.calendars||{})) others[id]={busy:(c.busy||[]).map(x=>[new Date(x.start),new Date(x.end)]),unknown:!!(c.errors||[]).length};
+  }
+  return dates.map(dd=>{ const own=busyFrom(evs,dd); const all=own.concat(...Object.values(others).map(o=>o.busy));
+    return {date:dd, slots:slotsOn(dd,mins,all), ownOnly:emails.length?slotsOn(dd,mins,own):null}; }).concat([{unknown:Object.entries(others).filter(([k,v])=>v.unknown).map(([k])=>k)}]);
 }
 
 /* ============ DATA LOAD ============ */
@@ -382,6 +512,9 @@ function render(){
   const dl=document.getElementById('dateLabel');
   if (tab==='week'){ const m=mondayOf(day); dl.innerHTML=esc('Week of '+m.toLocaleDateString('en-GB',{day:'numeric',month:'short'}))+'<small>'+(sameDay(m,mondayOf(new Date()))?'This week':'')+'</small>'; }
   else dl.innerHTML=esc(dLabel(day))+'<small>'+(sameDay(day,new Date())?'Today':'')+'</small>';
+  const nProps=cachedEvents().filter(e=>e._prop && evStart(e) && evEnd(e)>new Date()).length;
+  document.querySelector('nav button[data-tab="approvals"]').innerHTML='<b>✓</b>Approvals'+(nProps?'<span class="badge">'+nProps+'</span>':'');
+  document.getElementById('fab').style.display = (signedIn() && (tab==='today'||tab==='week')) ? 'block' : 'none';
   const m=document.getElementById('main');
   if (!signedIn() && !S.cache.events){ m.innerHTML=signInView(); return; }
   const pre = (!signedIn()? '<div class="banner">Signed out: showing saved copy. <a href="#" onclick="signIn();return false" style="color:#fde7b0">Sign in</a> to refresh.</div>':'') + (busy?'<div class="note" style="text-align:center;padding:6px">Loading…</div>':'');
@@ -482,9 +615,97 @@ function openBackup(){
 }
 function approvalsView(){
   const props=cachedEvents().filter(e=>e._prop && evStart(e) && evEnd(e)>new Date());
-  let h='<div class="card note">Hermes puts suggested gym sessions and meetings here every Sunday. Nothing goes into your real calendar until you approve it.</div>';
+  let h='<div class="card note">Suggestions from Hermes. Nothing goes into your real calendar until you tap Approve, and each slot is re-checked first.</div>';
   if (!props.length) return h+'<div class="empty">No proposals waiting.</div>';
-  return h+props.map(evCard).join('')+'<div class="note" style="text-align:center">Approve and reject buttons arrive in Phase 2.</div>';
+  const gyms=props.filter(e=>priv(e).propType!=='meeting');
+  if (gyms.length>1) h+='<button class="btn" onclick="approveAllGym()">Approve all '+gyms.length+' gym sessions</button><div style="height:10px"></div>';
+  h+=props.map(e=>{ const pv=priv(e), meet=pv.propType==='meeting'; const emails=(pv.attendees||'').split(',').map(x=>x.trim()).filter(Boolean);
+    const cl=lockedClash(evStart(e),evEnd(e));
+    return '<div class="card ev prop"><div class="t"><b>'+esc(hm(evStart(e)))+'</b>'+esc(hm(evEnd(e)))+'</div><div class="body">'+
+      '<div class="ttl">'+esc(e.summary||'')+'</div><div class="sub">'+esc(dLabel(evStart(e)))+(meet?' · Meeting':' · Gym')+(pv.meet==='1'?' · Google Meet':'')+'</div>'+
+      (emails.length?'<div class="sub">With: '+esc(emails.join(', '))+'</div>':'')+
+      (cl.length?'<div class="sub" style="color:var(--bad)">Clashes with '+esc(cl.join(', '))+'</div>':'')+
+      (e.description?'<div class="sub" style="margin-top:4px;cursor:pointer;text-decoration:underline" onclick="openEvent(\''+esc(e.id)+'\')">Details</div>':'')+
+      '<div style="display:flex;gap:6px;margin-top:10px"><button class="pbtn ok" onclick="approveProposal(\''+esc(e.id)+'\')">Approve</button>'+
+      '<button class="pbtn" onclick="changeTime(\''+esc(e.id)+'\')">Change time</button><button class="pbtn no" onclick="rejectProposal(\''+esc(e.id)+'\')">Reject</button></div>'+
+      '</div></div>'; }).join('');
+  return h;
+}
+async function changeTime(id){
+  const p=cachedEvents().find(e=>e.id===id && e._prop); if (!p) return;
+  const mins=Math.round((evEnd(p)-evStart(p))/60000), pv=priv(p);
+  const emails=(pv.attendees||'').split(',').map(x=>x.trim()).filter(Boolean);
+  openSheet('<h2>Change time</h2><div class="note">'+esc(p.summary)+' · '+mins+' min</div><div class="fld"><label>Search from</label><input type="date" id="ctDate" value="'+esc(ymd(evStart(p)))+'"></div><div id="ctSlots" class="note">Finding free times…</div>');
+  const run=async()=>{ const el=document.getElementById('ctSlots'); el.innerHTML='Finding free times…';
+    try{ const res=await findTimes(document.getElementById('ctDate').value, mins, pv.propType==='meeting'?emails:[], 3);
+      el.innerHTML=slotsHtml(res, s=>'pickProposalTime(\''+esc(id)+'\','+s.getTime()+')', pv.propType!=='meeting'); }catch(e){ el.textContent=e.message; } };
+  document.getElementById('ctDate').onchange=run; run();
+}
+function slotsHtml(res, onclickFn, allDay){
+  const unknown=(res[res.length-1]||{}).unknown||[]; let h='';
+  res.slice(0,-1).forEach(r=>{ const sl=r.slots; h+='<div class="dayh">'+esc(dLabel(r.date))+'</div>';
+    if (!sl.length){ h+='<div class="note">No time free'+(r.ownOnly&&r.ownOnly.length?' for everyone (you are free '+r.ownOnly.length+' times)':'')+'.</div>'; return; }
+    h+='<div class="chips">'+sl.map(s=>'<button class="chip" onclick="'+onclickFn(s)+'">'+esc(hm(s))+'</button>').join('')+'</div>'; });
+  if (unknown.length) h+='<p class="note">Couldn\'t see availability for: '+esc(unknown.join(', '))+' (outside OpusFlow or private).</p>';
+  return h;
+}
+function pickProposalTime(id, t){ closeSheet(); approveProposal(id, new Date(t)); }
+
+/* ---- Phase 3: new meeting ---- */
+let MF=null; // meeting form state
+function knownEmails(){ const set=new Set(); cachedEvents().forEach(e=>(e.attendees||[]).forEach(a=>{ if(!a.self && !a.resource && a.email && !/group\.calendar|resource\.calendar/.test(a.email)) set.add(a.email.toLowerCase()); })); return [...set].sort(); }
+function nextWeekday(d){ let x=startOfDay(d); while((x.getDay()+6)%7>4) x=addDays(x,1); return x; }
+function openMeetingForm(){
+  const d = sameDay(day,new Date())||day>new Date() ? nextWeekday(day) : nextWeekday(new Date());
+  MF = MF || {title:'',people:'',mins:'30',date:ymd(d),meet:true,purpose:'',prep:'',outcome:''};
+  const f=MF;
+  openSheet('<h2>New meeting</h2>'+
+    '<div class="fld"><label>Title *</label><input id="mfTitle" value="'+esc(f.title)+'" placeholder="e.g. UK pricing review"></div>'+
+    '<div class="fld"><label>People (emails, comma-separated)</label><input id="mfPeople" list="mfEmails" type="email" multiple value="'+esc(f.people)+'" placeholder="name@opusflow.io"><datalist id="mfEmails">'+knownEmails().map(e=>'<option value="'+esc(e)+'">').join('')+'</datalist></div>'+
+    '<div style="display:flex;gap:8px"><div class="fld" style="flex:1"><label>Length</label><select id="mfMins">'+['15','30','45','60','90'].map(m=>'<option'+(m===f.mins?' selected':'')+' value="'+m+'">'+m+' min</option>').join('')+'</select></div>'+
+    '<div class="fld" style="flex:1.3"><label>From date</label><input type="date" id="mfDate" value="'+esc(f.date)+'"></div></div>'+
+    '<label class="chk"><input type="checkbox" id="mfMeet"'+(f.meet?' checked':'')+'> Add Google Meet link</label>'+
+    '<div class="fld"><label>What needs to happen *</label><textarea id="mfPurpose" rows="3" placeholder="Purpose and agenda">'+esc(f.purpose)+'</textarea></div>'+
+    '<div class="fld"><label>Prep needed</label><textarea id="mfPrep" rows="2" placeholder="Who prepares what before the meeting">'+esc(f.prep)+'</textarea></div>'+
+    '<div class="fld"><label>Outcome needed</label><textarea id="mfOutcome" rows="2" placeholder="Decision or result by the end">'+esc(f.outcome)+'</textarea></div>'+
+    '<button class="btn" onclick="meetingFindTimes()">Find free times</button><div id="mfSlots"></div>'+
+    '<button class="btn sec" onclick="MF=null;closeSheet()">Discard</button>');
+  ['mfTitle','mfPeople','mfMins','mfDate','mfMeet','mfPurpose','mfPrep','mfOutcome'].forEach(id=>{ const el=document.getElementById(id); el.addEventListener('input',readMF); el.addEventListener('change',readMF); });
+}
+function readMF(){ const g=id=>document.getElementById(id); if(!g('mfTitle')) return;
+  MF={title:g('mfTitle').value,people:g('mfPeople').value,mins:g('mfMins').value,date:g('mfDate').value,meet:g('mfMeet').checked,purpose:g('mfPurpose').value,prep:g('mfPrep').value,outcome:g('mfOutcome').value}; }
+function mfEmails(){
+  const list=(MF.people||'').split(/[,;\s]+/).map(x=>x.trim().toLowerCase()).filter(Boolean);
+  const bad=list.filter(x=>!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(x)); return {list:[...new Set(list)].filter(x=>x!==CFG.hint),bad};
+}
+async function meetingFindTimes(){
+  readMF(); const el=document.getElementById('mfSlots');
+  if (!MF.title.trim()){ el.innerHTML='<p class="note" style="color:var(--bad)">Add a title.</p>'; return; }
+  if (!MF.purpose.trim()){ el.innerHTML='<p class="note" style="color:var(--bad)">Add what needs to happen.</p>'; return; }
+  const em=mfEmails(); if (em.bad.length){ el.innerHTML='<p class="note" style="color:var(--bad)">Check these emails: '+esc(em.bad.join(', '))+'</p>'; return; }
+  el.innerHTML='<p class="note">Finding times when '+(em.list.length?'everyone is':'you are')+' free…</p>';
+  try{ const res=await findTimes(MF.date, +MF.mins, em.list, 5);
+    el.innerHTML='<p class="note" style="margin-top:12px">Free times ('+MF.mins+' min, '+CFG.meetingHours.join('–')+', school runs excluded):</p>'+slotsHtml(res, s=>'confirmMeeting('+s.getTime()+')');
+  }catch(e){ el.innerHTML='<p class="note" style="color:var(--bad)">'+esc(e.message)+'</p>'; }
+}
+function meetingDescription(){
+  let d='What needs to happen:\n'+MF.purpose.trim();
+  if (MF.prep.trim()) d+='\n\nPrep:\n'+MF.prep.trim();
+  if (MF.outcome.trim()) d+='\n\nOutcome needed:\n'+MF.outcome.trim();
+  return d;
+}
+async function confirmMeeting(t){
+  readMF(); const start=new Date(t), end=new Date(t+(+MF.mins)*60000); const em=mfEmails().list;
+  const msg='Book "'+MF.title+'"\n'+dLabel(start)+' '+hm(start)+'–'+hm(end)+(MF.meet?'\nWith Google Meet':'')+
+    (em.length?'\n\nThis SENDS INVITES to:\n'+em.join('\n'):'\n\nNo invites (just you).')+'\n\nContinue?';
+  if (!confirm(msg)) return;
+  try{
+    const c=await checkSlot(start,end,em);
+    if (c.own.length){ alert('Not booked: this time now clashes with '+c.own.join(', ')+'. Pick another time.'); meetingFindTimes(); return; }
+    if (c.others.length && !confirm(c.others.join(', ')+' just became busy then. Book anyway?')) return;
+    await insertEvent('primary', meetingBody(MF.title.trim(),start,end,em,MF.meet,meetingDescription(),'meeting'), {sendUpdates:em.length?'all':'none', meet:MF.meet});
+    const t2=MF.title; MF=null; closeSheet(); await refresh(); day=startOfDay(start); setTab('today'); toastOk('Booked: '+t2+(em.length?' · invites sent':''));
+  }catch(e){ toastErr(e.message); }
 }
 
 /* ============ SHEETS ============ */
@@ -523,10 +744,12 @@ function openSettings(){
   h+='<div class="row"><span>Version</span><span>'+VERSION+'</span></div>';
   h+='<button class="btn" onclick="saveSettings()">Save</button>';
   h+= signedIn()&&!DEMO ? '<button class="btn sec" onclick="signOut();closeSheet()">Sign out</button>' : (!DEMO?'<button class="btn sec" onclick="closeSheet();signIn()">Sign in</button>':'');
-  h+='<p class="note" style="margin-top:12px">Locked: every event Hermes didn\'t create, including school runs (07:50–08:30, 14:50–15:30) and work meetings. The app\'s only write: finished workouts are attached as hidden data to that day\'s Hermes gym event, for your weekly review.</p>';
+  h+='<p class="note" style="margin-top:12px">Locked: every event Hermes didn\'t create, including school runs (07:50–08:30, 14:50–15:30) and work meetings. The app never moves, edits or deletes events it didn\'t create. It only adds: approved proposals, meetings you confirm, and hidden gym-log data on Hermes gym events.</p>';
   openSheet(h);
 }
 function saveSettings(){ const a=num(document.getElementById('rc').value), b=num(document.getElementById('ro').value); if(a>0)S.restCompound=a; if(b>0)S.restOther=b; save(); closeSheet(); }
+function toastOk(msg){ const m=document.getElementById('main'); const d=document.createElement('div'); d.className='banner ok'; d.textContent=msg; m.prepend(d); window.scrollTo(0,0); setTimeout(()=>d.remove(),6000); }
+let busyMsg=''; function setBusyMsg(m){ busyMsg=m; const el=document.getElementById('busyMsg'); if (el){ el.textContent=m; el.style.display=m?'block':'none'; } }
 function toastErr(msg){ const m=document.getElementById('main'); const d=document.createElement('div'); d.className='banner'; d.textContent=msg; m.prepend(d); setTimeout(()=>d.remove(),6000); }
 
 /* ============ NAV ============ */
@@ -557,17 +780,28 @@ function demoDB(){
   }
   add('primary',m,'09:00','09:45','Operations Weekly',{attendees:[{email:'jane@opusflow.io'},{email:'k.taylor@opusflow.io',self:true}]});
   add('primary',addDays(m,2),'08:15','08:45','Finance Sync',{organizer:{email:'hazel@opusflow.io'}});
-  add('P',addDays(m,7),'06:15','07:15','Gym – Upper A (strength)',{description:'Proposal'});
+  const PP=(t,extra)=>({extendedProperties:{private:Object.assign({createdBy:'hermes',kind:'proposal',propType:t},extra||{})}});
+  ['Upper A','Lower A','Conditioning','Upper B','Lower B'].forEach((k,i)=>add('P',addDays(m,7+i),'06:15','07:15','Gym – '+k,PP('gym')));
+  add('P',addDays(m,8),'10:00','10:30','UK pricing review',Object.assign(PP('meeting',{attendees:'jane@opusflow.io',meet:'1'}),{description:'What needs to happen:\nAgree UK price points.'}));
+  add('primary',addDays(m,8),'10:15','11:00','EON?');
+  add('primary',addDays(m,7),'06:30','07:00','Early call (demo clash)');
   DEMO_DB={cals:[{id:'primary',summary:'k.taylor@opusflow.io'},{id:'T',summary:'Training'},{id:'P',summary:'Hermes Proposals'}],ev};
   return DEMO_DB;
 }
 async function demoApi(path, opts){
   const db=demoDB(); await new Promise(r=>setTimeout(r,80));
   if (path.startsWith('/users/me/calendarList')) return {items:db.cals};
+  if (path==='/freeBusy'){ const b=opts.body, a=new Date(b.timeMin), z=new Date(b.timeMax), cals={};
+    b.items.forEach(({id})=>{ if (id.includes('@')&&id!=='k.taylor@opusflow.io'){ cals[id]= id==='jane@opusflow.io' ? {busy:[{start:atTime(addDays(mondayOf(new Date()),7),'09:00').toISOString(),end:atTime(addDays(mondayOf(new Date()),7),'12:00').toISOString()}].filter(x=>new Date(x.start)<z&&new Date(x.end)>a)} : {busy:[],errors:id.endsWith('opusflow.io')?undefined:[{reason:'notFound'}]}; return; }
+      const cal=id==='primary'?'primary':id; cals[id]={busy:db.ev.filter(e=>e._calId===cal && new Date(e.start.dateTime)<z && new Date(e.end.dateTime)>a).map(e=>({start:e.start.dateTime,end:e.end.dateTime}))}; });
+    return {calendars:cals}; }
   const m=path.match(/^\/calendars\/([^/]+)\/events(?:\/([^?]+))?(?:\?(.*))?$/);
   if (!m) throw new Error('demo: '+path);
   const cal=decodeURIComponent(m[1]);
+  if (!m[2] && opts.method==='POST'){ const e=Object.assign(JSON.parse(JSON.stringify(opts.body)),{id:'n'+(db.ev.length+100),_calId:cal,organizer:{self:true,email:'k.taylor@opusflow.io'},_q:m[3]});
+    e.start={dateTime:new Date(e.start.dateTime).toISOString()}; e.end={dateTime:new Date(e.end.dateTime).toISOString()}; db.ev.push(e); (window.__log=window.__log||[]).push('POST '+cal+' '+e.summary+' ?'+m[3]); return JSON.parse(JSON.stringify(e)); }
   if (m[2]){ const e=db.ev.find(x=>x.id===decodeURIComponent(m[2])&&x._calId===cal); if(!e) throw new Error('404');
+    if (opts.method==='DELETE'){ db.ev.splice(db.ev.indexOf(e),1); (window.__log=window.__log||[]).push('DELETE '+cal+' '+e.summary); return {}; }
     if (opts.method==='PATCH'){ Object.assign(e, JSON.parse(JSON.stringify(opts.body))); window.__lastPatch={cal,id:e.id,body:opts.body}; }
     return JSON.parse(JSON.stringify(e)); }
   const q=new URLSearchParams(m[3]); const a=new Date(q.get('timeMin')), b=new Date(q.get('timeMax'));
