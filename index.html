@@ -1,0 +1,581 @@
+<!doctype html>
+<html lang="en-GB">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#0f172a">
+<title>Hermes Assistant</title>
+<link rel="manifest" href="manifest.json">
+<link rel="icon" href="icon-192.png">
+<style>
+:root{--bg:#0b1120;--card:#151e31;--card2:#1c2740;--fg:#e8edf7;--mut:#8b97ad;--acc:#f59e0b;--ok:#22c55e;--lock:#64748b;--gym:#38bdf8;--bad:#ef4444;--line:#26324a}
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+html,body{margin:0;background:var(--bg);color:var(--fg);font:16px/1.4 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif}
+header{position:sticky;top:0;z-index:5;background:#0f172a;border-bottom:1px solid var(--line);padding:10px 14px calc(8px) 14px;padding-top:max(10px,env(safe-area-inset-top))}
+.hrow{display:flex;align-items:center;gap:8px}
+.brand{font-weight:700;font-size:18px;flex:1}
+.brand small{color:var(--mut);font-weight:500;font-size:13px;margin-left:6px}
+.iconbtn{background:none;border:0;color:var(--fg);font-size:22px;padding:6px 8px;border-radius:10px}
+.datebar{display:flex;align-items:center;justify-content:space-between;margin-top:8px}
+.datebar button{background:var(--card);border:1px solid var(--line);color:var(--fg);border-radius:10px;padding:6px 14px;font-size:18px}
+.datebar .dl{font-weight:600;text-align:center;flex:1}
+.datebar .dl small{display:block;color:var(--acc);font-size:12px;font-weight:500;min-height:15px}
+main{padding:12px 12px 110px}
+nav{position:fixed;bottom:0;left:0;right:0;display:flex;background:#0f172a;border-top:1px solid var(--line);padding-bottom:env(safe-area-inset-bottom);z-index:6}
+nav button{flex:1;background:none;border:0;color:var(--mut);padding:10px 0 12px;font-size:12px}
+nav button b{display:block;font-size:21px;font-weight:400}
+nav button.on{color:var(--acc)}
+.card{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:12px 14px;margin-bottom:10px}
+.ev{display:flex;gap:12px;align-items:flex-start}
+.ev .t{min-width:58px;color:var(--mut);font-size:14px;font-variant-numeric:tabular-nums}
+.ev .t b{color:var(--fg);display:block;font-size:16px}
+.ev .body{flex:1;min-width:0}
+.ev .ttl{font-weight:600;word-wrap:break-word}
+.ev .sub{color:var(--mut);font-size:13px}
+.ev.lock{border-left:4px solid var(--lock)}
+.ev.gym{border-left:4px solid var(--gym)}
+.ev.school{border-left:4px solid var(--acc)}
+.ev.prop{border-left:4px dashed var(--acc);opacity:.9}
+.tag{display:inline-block;font-size:11px;padding:1px 7px;border-radius:99px;background:var(--card2);color:var(--mut);margin-top:4px}
+.tag.lk{color:#cbd5e1}
+.tag.g{color:var(--gym)}
+.tag.ok{color:var(--ok)}
+.free{color:var(--ok);font-size:13px;padding:4px 14px 10px;opacity:.85}
+.allday{background:var(--card2);border-radius:10px;padding:6px 12px;margin-bottom:8px;font-size:14px;color:#cbd5e1}
+.dayh{font-weight:700;margin:16px 2px 8px;color:var(--acc);font-size:14px;text-transform:uppercase;letter-spacing:.04em}
+.dayh.today{color:var(--gym)}
+.mini{display:flex;gap:10px;padding:7px 12px;font-size:14px;border-radius:10px;background:var(--card);margin-bottom:5px;border:1px solid var(--line)}
+.mini .t{color:var(--mut);min-width:92px;font-variant-numeric:tabular-nums}
+.empty{color:var(--mut);text-align:center;padding:30px 10px}
+.btn{display:block;width:100%;border:0;border-radius:12px;padding:14px;font-size:17px;font-weight:600;background:var(--acc);color:#1a1200;margin-top:10px}
+.btn.sec{background:var(--card2);color:var(--fg);border:1px solid var(--line)}
+.btn:disabled{opacity:.45}
+.note{color:var(--mut);font-size:14px;white-space:pre-line}
+.ex h3{margin:0 0 2px;font-size:17px}
+.ex .tgt{color:var(--mut);font-size:13px;margin-bottom:8px}
+.ex .sug{color:var(--acc);font-size:13px;margin-bottom:8px}
+.set{display:grid;grid-template-columns:34px 1fr 1fr 52px;gap:8px;align-items:center;margin-bottom:7px}
+.set .n{color:var(--mut);text-align:center;font-size:14px}
+.set input{width:100%;background:var(--bg);color:var(--fg);border:1px solid var(--line);border-radius:10px;padding:10px;font-size:17px;text-align:center}
+.set input::placeholder{color:#4b5873}
+.set .lbl{font-size:11px;color:var(--mut);text-align:center}
+.tick{height:44px;border-radius:10px;border:1px solid var(--line);background:var(--card2);color:var(--mut);font-size:20px}
+.tick.on{background:var(--ok);color:#06240f;border-color:var(--ok)}
+.rest{position:fixed;left:10px;right:10px;bottom:calc(70px + env(safe-area-inset-bottom));background:var(--card2);border:1px solid var(--acc);border-radius:14px;padding:10px 14px;display:flex;align-items:center;gap:10px;z-index:7;box-shadow:0 6px 24px #0008}
+.rest .clk{font-size:28px;font-weight:700;font-variant-numeric:tabular-nums;flex:1}
+.rest button{background:var(--card);color:var(--fg);border:1px solid var(--line);border-radius:10px;padding:8px 12px;font-size:15px}
+.rest.done{border-color:var(--ok)}
+.rest.done .clk{color:var(--ok)}
+.banner{background:#3b2a07;border:1px solid var(--acc);color:#fde7b0;border-radius:12px;padding:10px 12px;font-size:14px;margin-bottom:10px}
+.banner.ok{background:#082a16;border-color:var(--ok);color:#bbf7d0}
+.row{display:flex;justify-content:space-between;align-items:center;gap:10px;padding:8px 0;border-bottom:1px solid var(--line)}
+.row:last-child{border:0}
+.row select,.row input{background:var(--bg);color:var(--fg);border:1px solid var(--line);border-radius:8px;padding:8px;font-size:16px}
+.sheet-bg{position:fixed;inset:0;background:#000a;z-index:20;display:flex;align-items:flex-end}
+.sheet{background:var(--card);width:100%;border-radius:18px 18px 0 0;padding:18px 16px calc(18px + env(safe-area-inset-bottom));max-height:88vh;overflow:auto}
+.sheet h2{margin:0 0 6px;font-size:19px}
+.desc{white-space:pre-wrap;font-size:14px;color:#cbd5e1;background:var(--bg);border-radius:10px;padding:10px;margin-top:8px}
+.hist td{padding:3px 8px 3px 0;font-size:14px}
+.hist td:first-child{color:var(--mut)}
+</style>
+</head>
+<body>
+<header>
+  <div class="hrow">
+    <div class="brand">Hermes<small id="who"></small></div>
+    <button class="iconbtn" id="refreshBtn" aria-label="Refresh">⟳</button>
+    <button class="iconbtn" id="setBtn" aria-label="Settings">⚙︎</button>
+  </div>
+  <div class="datebar" id="datebar">
+    <button id="prevBtn" aria-label="Previous">‹</button>
+    <div class="dl" id="dateLabel"></div>
+    <button id="nextBtn" aria-label="Next">›</button>
+  </div>
+</header>
+<main id="main"></main>
+<div id="restBar"></div>
+<nav id="nav">
+  <button data-tab="today" class="on"><b>◷</b>Today</button>
+  <button data-tab="week"><b>▦</b>Week</button>
+  <button data-tab="gym"><b>🏋</b>Gym</button>
+  <button data-tab="approvals"><b>✓</b>Approvals</button>
+</nav>
+<div id="sheetRoot"></div>
+
+<script>
+'use strict';
+/* ============ CONFIG ============ */
+const CFG = {
+  clientId: '602262681223-dpbe3tlhom5glfi43k7virrf916s1htr.apps.googleusercontent.com',                       // Google "Web application" OAuth client ID goes here
+  scope: 'https://www.googleapis.com/auth/calendar',
+  hint: 'k.taylor@opusflow.io',
+  tz: 'Europe/London',
+  trainingName: 'Training',
+  proposalsName: 'Hermes Proposals',
+  // Locked windows Mon–Fri (school run incl. Karl's stated times). Never suggested as free.
+  locked: [['07:50','08:30','School run'],['14:50','15:30','School run']],
+  workday: ['06:00','18:00']
+};
+const VERSION = '1.2.0';
+const DEMO = new URLSearchParams(location.search).has('demo');
+const KEY = DEMO ? 'hermes-assistant-demo' : 'hermes-assistant-v2';
+
+/* ============ STATE ============ */
+function load(){ try{ return Object.assign(defaults(), JSON.parse(localStorage.getItem(KEY)||'{}')); }catch(e){ return defaults(); } }
+function defaults(){ return {token:null,exp:0,signedBefore:false,history:{},logs:{},restCompound:120,restOther:75,cache:{},lastBackup:0}; }
+let S = load();
+function save(){ localStorage.setItem(KEY, JSON.stringify(S)); }
+if (navigator.storage && navigator.storage.persist) navigator.storage.persist();
+
+let tab = 'today';
+let day = startOfDay(new Date());
+let cals = {primary:'primary', training:null, proposals:null};
+let busy = false;
+
+/* ============ UTIL ============ */
+function esc(s){ return String(s==null?'':s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c])); }
+function startOfDay(d){ const x=new Date(d); x.setHours(0,0,0,0); return x; }
+function addDays(d,n){ const x=new Date(d); x.setDate(x.getDate()+n); return x; }
+function mondayOf(d){ const x=startOfDay(d); const k=(x.getDay()+6)%7; return addDays(x,-k); }
+function sameDay(a,b){ return a.getFullYear()===b.getFullYear()&&a.getMonth()===b.getMonth()&&a.getDate()===b.getDate(); }
+function hm(d){ return d.toLocaleTimeString('en-GB',{hour:'2-digit',minute:'2-digit'}); }
+function dLabel(d){ return d.toLocaleDateString('en-GB',{weekday:'long',day:'numeric',month:'short'}); }
+function ymd(d){ return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0'); }
+function atTime(d,t){ const [h,m]=t.split(':').map(Number); const x=new Date(d); x.setHours(h,m,0,0); return x; }
+function num(v){ if(v==null) return NaN; const s=String(v).replace(',', '.').replace(/[^\d.]/g,''); return s===''?NaN:parseFloat(s); }
+function evStart(e){ return e.start.dateTime ? new Date(e.start.dateTime) : null; }
+function evEnd(e){ return e.end.dateTime ? new Date(e.end.dateTime) : null; }
+function priv(e){ return (e.extendedProperties&&e.extendedProperties.private)||{}; }
+function isMine(e){ return e._cal===cals.training && priv(e).createdBy==='hermes'; }
+function isGym(e){ return isMine(e) && priv(e).kind==='gym'; }
+function isSchool(e){ return /school\s*run/i.test(e.summary||''); }
+
+/* ============ AUTH ============ */
+let tokenClient = null;
+let authStatus = '';
+setTimeout(()=>{ if(!DEMO && !tokenClient && !signedIn()){ authStatus='Google sign-in script has not loaded. Check your internet connection, or turn off any ad/tracker blocker for this page, then reload.'; render(); } }, 8000);
+function signedIn(){ return DEMO || (S.token && Date.now() < S.exp); }
+window.onGisLoad = function(){
+  if (DEMO || !CFG.clientId) return;
+  tokenClient = google.accounts.oauth2.initTokenClient({
+    client_id: CFG.clientId, scope: CFG.scope, login_hint: CFG.hint,
+    error_callback: err => {
+      const t=(err&&err.type)||'unknown';
+      authStatus = t==='popup_failed_to_open' ? 'Chrome blocked the Google pop-up. Tap the pop-up icon at the right of the address bar → "Always allow pop-ups from localhost", then tap Sign in again.'
+                 : t==='popup_closed' ? 'The Google window was closed before finishing. Tap Sign in again.'
+                 : 'Google sign-in error: '+t;
+      render();
+    },
+    callback: r => {
+      if (r.error){ authStatus='Sign-in failed: '+r.error+(r.error_description?' – '+r.error_description:''); render(); return; }
+      authStatus='';
+      S.token = r.access_token; S.exp = Date.now() + (Number(r.expires_in||3600)-60)*1000; S.signedBefore = true; save();
+      boot();
+    }
+  });
+  render();
+};
+function signIn(){
+  if (!CFG.clientId){ authStatus='The app is not connected to Google yet (no client ID set).'; render(); return; }
+  if (!tokenClient){ authStatus='Google sign-in is still loading. Wait a few seconds and tap again. If this keeps happening, reload the page.'; render(); return; }
+  authStatus='Opening Google sign-in…'; render();
+  try{ tokenClient.requestAccessToken({prompt: S.signedBefore ? '' : 'consent'}); }
+  catch(e){ authStatus='Could not open Google sign-in: '+e.message; render(); }
+}
+function signOut(){
+  if (S.token && window.google && google.accounts) google.accounts.oauth2.revoke(S.token, ()=>{});
+  S.token=null; S.exp=0; save(); render();
+}
+
+/* ============ API ============ */
+async function api(path, opts={}){
+  if (DEMO) return demoApi(path, opts);
+  const r = await fetch('https://www.googleapis.com/calendar/v3'+path, {
+    method: opts.method||'GET',
+    headers: Object.assign({'Authorization':'Bearer '+S.token}, opts.body?{'Content-Type':'application/json'}:{}),
+    body: opts.body ? JSON.stringify(opts.body) : undefined
+  });
+  if (r.status===401){ S.token=null; S.exp=0; save(); render(); throw new Error('Signed out'); }
+  if (!r.ok){ throw new Error('Google error '+r.status+': '+(await r.text()).slice(0,200)); }
+  return r.status===204 ? {} : r.json();
+}
+async function findCalendars(){
+  const res = await api('/users/me/calendarList?maxResults=250');
+  for (const c of res.items||[]){
+    if (c.summary===CFG.trainingName) cals.training=c.id;
+    if (c.summary===CFG.proposalsName) cals.proposals=c.id;
+  }
+}
+async function listEvents(calId, from, to){
+  if (!calId) return [];
+  const q = new URLSearchParams({timeMin:from.toISOString(),timeMax:to.toISOString(),singleEvents:'true',orderBy:'startTime',maxResults:'250'});
+  const res = await api('/calendars/'+encodeURIComponent(calId)+'/events?'+q);
+  return (res.items||[]).filter(e=>e.status!=='cancelled').map(e=>(e._cal=calId,e));
+}
+async function loadRange(from, to){
+  const [p,t,x] = await Promise.all([listEvents('primary',from,to), listEvents(cals.training,from,to), listEvents(cals.proposals,from,to)]);
+  x.forEach(e=>e._prop=true);
+  const all = p.concat(t,x).filter(e=>!(e.attendees||[]).some(a=>a.self&&a.responseStatus==='declined'));
+  all.sort((a,b)=>(evStart(a)||new Date(a.start.date))-(evStart(b)||new Date(b.start.date)));
+  return all;
+}
+/* The ONLY write path. It refuses anything that isn't a Hermes-created event on the Training calendar. */
+async function patchOwnEvent(ev, body){
+  if (!cals.training || ev._cal!==cals.training) throw new Error('Blocked: not a Training-calendar event');
+  const url='/calendars/'+encodeURIComponent(cals.training)+'/events/'+encodeURIComponent(ev.id);
+  const fresh = await api(url);
+  if (priv(fresh).createdBy!=='hermes') throw new Error('Blocked: event was not created by Hermes');
+  return api(url, {method:'PATCH', body});
+}
+
+/* ============ DATA LOAD ============ */
+let range = {from:null,to:null,events:[]};
+async function boot(){
+  render();
+  if (!signedIn()) return;
+  try{ busy=true; render(); if(!cals.training) await findCalendars(); await refresh(); }
+  catch(e){ toastErr(e.message); }
+  finally{ busy=false; render(); }
+  syncPending();
+}
+async function refresh(){
+  const from = addDays(mondayOf(day),-7), to = addDays(mondayOf(day),14);
+  range = {from,to,events: await loadRange(from,to)};
+  S.cache = {from:from.toISOString(),to:to.toISOString(),events:range.events,at:Date.now()}; save();
+}
+function cachedEvents(){
+  if (range.events.length || !S.cache.events) return range.events;
+  return S.cache.events;
+}
+function eventsOn(d){
+  const a=startOfDay(d), b=addDays(a,1);
+  return cachedEvents().filter(e=>{
+    if (e.start.date){ const s=new Date(e.start.date+'T00:00:00'), en=new Date(e.end.date+'T00:00:00'); return s<b && en>a; }
+    const s=evStart(e), en=evEnd(e); return s<b && en>a;
+  });
+}
+function needRange(d){ return !range.from || d<range.from || d>=range.to; }
+
+/* ============ FREE SLOTS ============ */
+function freeSlots(d){
+  const wd=(d.getDay()+6)%7; if (wd>4) return [];
+  const blocks = eventsOn(d).filter(e=>e.start.dateTime && e.transparency!=='transparent' && !e._prop).map(e=>[evStart(e),evEnd(e)]);
+  CFG.locked.forEach(([s,e])=>blocks.push([atTime(d,s),atTime(d,e)]));
+  blocks.sort((a,b)=>a[0]-b[0]);
+  const out=[]; let cur=atTime(d,CFG.workday[0]); const end=atTime(d,CFG.workday[1]);
+  for (const [s,e] of blocks){ if (s>cur && (s-cur)>=30*60000) out.push([new Date(cur),new Date(Math.min(s,end))]); if (e>cur) cur=e; }
+  if (end>cur && (end-cur)>=30*60000) out.push([cur,end]);
+  return out.filter(([s,e])=>e>s);
+}
+
+/* ============ GYM (all data stays on this phone; nothing is written to Google) ============ */
+const PROGRAM_START = '2026-12-07';
+const PROGRAM = {
+  'Upper A': {full:'Upper A (strength)', rest:[120,120,75], ex:[
+    ['Bench press',3,6,8],['Barbell row',3,8,8],['Seated DB shoulder press',2,8,10],['Lat pulldown',2,10,10],['Incline DB curl',2,12,12],['Triceps pushdown',2,12,12]]},
+  'Lower A': {full:'Lower A (strength)', ex:[
+    ['Back squat',3,6,8],['Romanian deadlift',3,8,8],['Walking lunge',2,10,10,'each leg'],['Leg curl',2,12,12],['Standing calf raise',3,12,12],['Plank',3,30,30,'s']]},
+  'Conditioning': {full:'Conditioning & mobility', ex:[
+    ['Incline walk or bike (talking pace)',1,25,25,'min'],['Dead bug',3,10,10],['Pallof press',3,10,10,'each side'],['Hip & shoulder mobility',1,10,10,'min']]},
+  'Upper B': {full:'Upper B (muscle)', ex:[
+    ['Incline DB press',3,10,10],['Pull-ups (assisted if needed)',3,6,10],['Seated cable row',3,12,12],['Lateral raise',3,15,15],['Rear-delt fly',2,15,15],['Hammer curl',2,12,12],['Overhead triceps extension',2,12,12]]},
+  'Lower B': {full:'Lower B (muscle)', ex:[
+    ['Trap-bar deadlift',3,5,6],['Leg press',3,10,12],['Bulgarian split squat',2,10,10,'each leg'],['Leg extension',2,15,15],['Hip thrust',2,10,10],['Seated calf raise',3,15,15],['Hanging knee raise',2,12,12]]}
+};
+const DEFAULT_DAY = ['Upper A','Lower A','Conditioning','Upper B','Lower B']; // Mon..Fri
+function programWeek(d){ const w=Math.floor((startOfDay(d)-new Date(PROGRAM_START+'T00:00:00'))/(7*864e5))+1; return Math.max(1,w); }
+function weekNote(w){
+  const c=((w-1)%5)+1;
+  if (c===5) return 'Week '+w+' — lighter week: same exercises, use about 60% of your usual sets and stop well short of failure.';
+  if (c<=2) return 'Week '+w+' — ease-in: stop every set with ~3 reps left in the tank.';
+  return 'Week '+w+' — build: stop every set with ~2 reps left in the tank. Add weight when you hit the top of the range on every set.';
+}
+function sessionKeyFromTitle(t){ t=(t||'').toLowerCase(); return Object.keys(PROGRAM).find(k=>t.includes(k.toLowerCase())) || null; }
+function workout(key, d){
+  const P=PROGRAM[key]; const deload=((programWeek(d)-1)%5)+1===5;
+  return {key, title:P.full, notes:[weekNote(programWeek(d))],
+    ex:P.ex.map(([name,sets,lo,hi,unit])=>({name,sets:deload?Math.max(1,Math.round(sets*0.6)):sets,lo,hi,unit:unit||''}))};
+}
+function increment(name, key){
+  if (/\bDB\b|curl|raise|fly|extension|pushdown|calf/i.test(name)) return 1;
+  return /lower/i.test(key||'') ? 5 : 2.5;
+}
+function lastOf(name, before){ const h=(S.history[name.toLowerCase()]||[]).filter(x=>!before||x.date<before); return h.length?h[h.length-1]:null; }
+function suggestion(x, key, date){
+  if (x.unit==='s'||x.unit==='min') return null;
+  const last=lastOf(x.name, date); if (!last) return {w:null,text:'First time: pick a weight that leaves ~3 reps in the tank.'};
+  const ws=last.sets.filter(s=>!isNaN(s.w)); if (!ws.length) return null;
+  const topW=Math.max(...ws.map(s=>s.w));
+  const hitAll = last.sets.length>=x.sets && last.sets.every(s=>s.r>=x.hi);
+  const w = hitAll ? +(topW+increment(x.name,key)).toFixed(1) : topW;
+  return {w, text: (hitAll?'↑ Add weight: ':'Repeat: ')+w+' kg (last '+last.date.slice(5)+': '+last.sets.map(s=>s.w+'×'+s.r).join(', ')+')'};
+}
+let gymDate = null, gymKey = null;   // which session is open
+function gymSessionFor(d){
+  const ev = eventsOn(d).find(isGym);
+  if (ev){ const k=sessionKeyFromTitle(ev.summary); if (k) return k; }
+  const wd=(d.getDay()+6)%7; return wd<5 ? DEFAULT_DAY[wd] : null;
+}
+function logId(date,key){ return date+'|'+key; }
+function logFor(date,key){
+  const id=logId(date,key); let L=S.logs[id];
+  if (!L){ const W=workout(key,new Date(date+'T00:00:00')); L={date,key,ex:W.ex.map(x=>({name:x.name,sets:Array.from({length:x.sets},()=>({w:'',r:'',done:false}))})),finished:false}; S.logs[id]=L; }
+  return L;
+}
+function finishWorkout(L){
+  L.ex.forEach(x=>{ const done=x.sets.filter(s=>s.done).map(s=>({w:num(s.w),r:num(s.r)||0})); if (!done.length) return;
+    const k=x.name.toLowerCase(); S.history[k]=(S.history[k]||[]).filter(h=>h.date!==L.date); S.history[k].push({date:L.date,sets:done}); });
+  L.finished=true; L.synced=false; save(); stopRest(); render();
+  syncLog(L);
+}
+/* Logged sets are stored as HIDDEN private data on that day's gym event (not visible in Google Calendar). */
+function gymEventFor(L){ return cachedEvents().find(e=>isGym(e) && ymd(evStart(e))===L.date && sessionKeyFromTitle(e.summary)===L.key) || cachedEvents().find(e=>isGym(e) && ymd(evStart(e))===L.date) || null; }
+function hiddenProps(L){
+  const p={createdBy:'hermes',kind:'gym',logged:'1',loggedAt:new Date().toISOString(),session:L.key};
+  L.ex.forEach((x,i)=>{ const done=x.sets.filter(s=>s.done); if (!done.length) return;
+    p['ex'+(i+1)]=(x.name.slice(0,60)+'|'+done.map(s=>(isNaN(num(s.w))?'BW':num(s.w))+'x'+(num(s.r)||0)).join(';')).slice(0,1000); });
+  return p;
+}
+async function syncLog(L){
+  if (!L.finished || L.synced || !signedIn()) return;
+  const ev=gymEventFor(L);
+  if (!ev){ L.syncNote='No gym event in the calendar that day: kept on this phone only.'; save(); render(); return; }
+  try{ await patchOwnEvent(ev,{extendedProperties:{private:hiddenProps(L)}}); L.synced=true; L.syncNote=''; save(); render(); }
+  catch(e){ L.syncNote='Saved on phone; will retry sharing with Hermes. ('+e.message+')'; save(); render(); }
+}
+function syncPending(){ Object.values(S.logs).forEach(L=>{ if (L.finished && !L.synced) syncLog(L); }); }
+
+/* backup (gym data lives only on this phone) */
+function exportBackup(){
+  const data=JSON.stringify({app:'hermes-assistant',version:VERSION,exported:new Date().toISOString(),history:S.history,logs:S.logs},null,1);
+  const name='Hermes Gym Backup '+ymd(new Date())+'.json';
+  const file=new File([data],name,{type:'application/json'});
+  S.lastBackup=Date.now(); save();
+  if (navigator.canShare && navigator.canShare({files:[file]})){ navigator.share({files:[file],title:name}).catch(()=>{}); return; }
+  const a=document.createElement('a'); a.href=URL.createObjectURL(file); a.download=name; a.click();
+}
+function importBackup(f){
+  const rd=new FileReader(); rd.onload=()=>{ try{ const d=JSON.parse(rd.result); if (d.app!=='hermes-assistant') throw new Error('Not a Hermes backup');
+      for (const [k,arr] of Object.entries(d.history||{})){ const cur=S.history[k]||[]; arr.forEach(h=>{ if(!cur.some(c=>c.date===h.date)) cur.push(h); }); cur.sort((a,b)=>a.date<b.date?-1:1); S.history[k]=cur; }
+      for (const [k,L] of Object.entries(d.logs||{})){ if (!S.logs[k]) S.logs[k]=L; }
+      save(); closeSheet(); render(); alert('Backup restored (merged, nothing deleted).'); }catch(e){ alert('Could not restore: '+e.message); } };
+  rd.readAsText(f);
+}
+
+/* rest timer */
+let rest={end:0,timer:null,total:0};
+function startRest(secs){ stopRest(); rest.total=secs; rest.end=Date.now()+secs*1000; rest.timer=setInterval(drawRest,250); drawRest(); }
+function stopRest(){ clearInterval(rest.timer); rest.timer=null; rest.end=0; document.getElementById('restBar').innerHTML=''; }
+function drawRest(){
+  const left=Math.ceil((rest.end-Date.now())/1000); const el=document.getElementById('restBar');
+  if (left<=0 && rest.timer){ clearInterval(rest.timer); rest.timer=null; if (navigator.vibrate) navigator.vibrate([300,150,300]);
+    el.innerHTML='<div class="rest done"><div class="clk">Go — next set</div><button onclick="stopRest()">Close</button></div>'; return; }
+  if (left<=0) return;
+  el.innerHTML='<div class="rest"><div class="clk">Rest '+Math.floor(left/60)+':'+String(left%60).padStart(2,'0')+'</div><button onclick="rest.end+=15000">+15s</button><button onclick="stopRest()">Skip</button></div>';
+}
+
+/* ============ RENDER ============ */
+function render(){
+  document.querySelectorAll('nav button').forEach(b=>b.classList.toggle('on',b.dataset.tab===tab));
+  document.getElementById('who').textContent = DEMO ? 'demo' : (signedIn()?'':'not signed in');
+  const db=document.getElementById('datebar'); db.style.display = (tab==='today'||tab==='week')?'flex':'none';
+  const dl=document.getElementById('dateLabel');
+  if (tab==='week'){ const m=mondayOf(day); dl.innerHTML=esc('Week of '+m.toLocaleDateString('en-GB',{day:'numeric',month:'short'}))+'<small>'+(sameDay(m,mondayOf(new Date()))?'This week':'')+'</small>'; }
+  else dl.innerHTML=esc(dLabel(day))+'<small>'+(sameDay(day,new Date())?'Today':'')+'</small>';
+  const m=document.getElementById('main');
+  if (!signedIn() && !S.cache.events){ m.innerHTML=signInView(); return; }
+  const pre = (!signedIn()? '<div class="banner">Signed out: showing saved copy. <a href="#" onclick="signIn();return false" style="color:#fde7b0">Sign in</a> to refresh.</div>':'') + (busy?'<div class="note" style="text-align:center;padding:6px">Loading…</div>':'');
+  m.innerHTML = pre + ({today:todayView,week:weekView,gym:gymView,approvals:approvalsView}[tab])();
+  if (tab==='gym') bindGym();
+}
+function signInView(){
+  return '<div class="card" style="text-align:center;margin-top:30px"><h2 style="margin:6px 0">Hermes Assistant</h2><p class="note">Your calendar, gym plan and approvals.<br>Sign in with your OpusFlow Google account.</p>'+
+    '<button class="btn" onclick="signIn()">Sign in with Google</button>'+
+    '<p class="note" style="margin-top:10px">'+esc(authStatus || (tokenClient?'Google sign-in ready.':'Loading Google sign-in…'))+'</p></div>';
+}
+function evCard(e){
+  const s=evStart(e), en=evEnd(e); const mine=isMine(e), gym=isGym(e), school=isSchool(e);
+  const cls = e._prop?'prop':gym?'gym':school?'school':'lock';
+  const tag = e._prop?'<span class="tag" style="color:var(--acc)">Proposal: needs your approval</span>'
+    : gym?('<span class="tag g">Gym'+((S.logs[ymd(s)+'|'+sessionKeyFromTitle(e.summary)]||{}).finished?' · logged ✓':'')+'</span>')
+    : mine?'<span class="tag g">Hermes</span>'
+    : '<span class="tag lk">🔒 Locked'+(school?' · school run':'')+'</span>';
+  const org = (e.organizer&&!e.organizer.self&&e.organizer.email)?' · '+e.organizer.email.split('@')[0]:'';
+  return '<div class="card ev '+cls+'" onclick="openEvent(\''+esc(e.id)+'\')"><div class="t"><b>'+esc(hm(s))+'</b>'+esc(hm(en))+'</div><div class="body"><div class="ttl">'+esc(e.summary||'(no title)')+'</div>'+
+    '<div class="sub">'+esc((e.location||'').split(',')[0]+org)+'</div>'+tag+'</div></div>';
+}
+function todayView(){
+  if (needRange(day) && signedIn() && !busy){ setTimeout(()=>{busy=true;render();refresh().catch(e=>toastErr(e.message)).finally(()=>{busy=false;render();});},0); }
+  const evs=eventsOn(day); const allday=evs.filter(e=>e.start.date); const timed=evs.filter(e=>e.start.dateTime);
+  let h=allday.map(e=>'<div class="allday">'+esc(e.summary||'')+'</div>').join('');
+  if (!timed.length) h+='<div class="empty">Nothing booked.</div>';
+  const free=freeSlots(day);
+  const items=timed.map(e=>({t:evStart(e),h:evCard(e)})).concat(free.map(([s,en])=>({t:s,h:'<div class="free">Free '+esc(hm(s))+'–'+esc(hm(en))+'</div>'})));
+  items.sort((a,b)=>a.t-b.t);
+  return h+items.map(i=>i.h).join('');
+}
+function weekView(){
+  const m=mondayOf(day);
+  if (needRange(m) && signedIn() && !busy){ setTimeout(()=>{busy=true;render();refresh().catch(e=>toastErr(e.message)).finally(()=>{busy=false;render();});},0); }
+  let h='';
+  for (let i=0;i<7;i++){ const d=addDays(m,i); const evs=eventsOn(d);
+    h+='<div class="dayh'+(sameDay(d,new Date())?' today':'')+'" onclick="goDay(\''+ymd(d)+'\')">'+esc(dLabel(d))+'</div>';
+    if (!evs.length){ h+='<div class="note" style="padding:0 4px 4px">—</div>'; continue; }
+    h+=evs.map(e=>{ const icon=e._prop?'✳︎':isGym(e)?'🏋':isSchool(e)?'🚗':isMine(e)?'•':'🔒';
+      const t=e.start.date?'All day':hm(evStart(e))+'–'+hm(evEnd(e));
+      return '<div class="mini" onclick="openEvent(\''+esc(e.id)+'\')"><span class="t">'+esc(t)+'</span><span>'+icon+' '+esc(e.summary||'')+'</span></div>'; }).join('');
+  }
+  return h;
+}
+function gymView(){
+  const d = gymDate ? new Date(gymDate+'T00:00:00') : startOfDay(new Date());
+  const key = gymKey || gymSessionFor(d) || 'Upper A';
+  const W=workout(key,d); const date=ymd(d); const L=logFor(date,key);
+  const ev=eventsOn(d).find(isGym);
+  let h='<div class="card"><div class="ttl" style="font-size:19px;font-weight:700">'+esc(W.title)+'</div><div class="note">'+esc(dLabel(d)+(ev?' · '+hm(evStart(ev))+'–'+hm(evEnd(ev)):' · not in calendar'))+'</div>'+
+    '<div style="display:flex;gap:8px;margin-top:8px"><input type="date" id="gymDate" value="'+esc(date)+'" style="flex:1;background:var(--bg);color:var(--fg);border:1px solid var(--line);border-radius:8px;padding:8px;font-size:15px">'+
+    '<select id="gymKey" style="flex:1;background:var(--bg);color:var(--fg);border:1px solid var(--line);border-radius:8px;padding:8px;font-size:15px">'+
+    Object.keys(PROGRAM).map(k=>'<option'+(k===key?' selected':'')+'>'+esc(k)+'</option>').join('')+'</select></div></div>';
+  if (S.lastBackup===undefined || Date.now()-(S.lastBackup||0)>30*864e5){ if (Object.keys(S.history).length) h+='<div class="banner">Your gym log is only on this phone. <a href="#" style="color:#fde7b0" onclick="exportBackup();return false">Back it up now</a>.</div>'; }
+  if (L.finished) h+='<div class="banner ok">Workout logged ✓ '+(L.synced?'and shared with Hermes for your weekly review.':esc(L.syncNote||'Sharing with Hermes when online…'))+'</div>';
+  h+='<div class="card note">'+esc(W.notes.join('\n'))+'</div>';
+  W.ex.forEach((x,i)=>{ const sug=suggestion(x,key,date); const lx=L.ex[i]||{sets:[]};
+    const timed = x.unit==='s'||x.unit==='min';
+    h+='<div class="card ex"><h3>'+esc((i+1)+'. '+x.name)+'</h3><div class="tgt">Target: '+esc(x.sets+' × '+(x.lo===x.hi?x.lo:x.lo+'–'+x.hi)+(x.unit?' '+x.unit:''))+'</div>'+(sug?'<div class="sug">'+esc(sug.text)+'</div>':'');
+    h+='<div class="set"><span></span><span class="lbl">'+(timed?'extra kg':'kg')+'</span><span class="lbl">'+(x.unit==='s'?'seconds':x.unit==='min'?'minutes':'reps')+'</span><span></span></div>';
+    lx.sets.forEach((s,j)=>{ h+='<div class="set"><span class="n">'+(j+1)+'</span>'+
+      '<input inputmode="decimal" data-i="'+i+'" data-j="'+j+'" data-f="w" value="'+esc(s.w)+'" placeholder="'+esc(sug&&sug.w!=null?sug.w:'')+'">'+
+      '<input inputmode="numeric" data-i="'+i+'" data-j="'+j+'" data-f="r" value="'+esc(s.r)+'" placeholder="'+esc(x.hi)+'">'+
+      '<button class="tick'+(s.done?' on':'')+'" data-i="'+i+'" data-j="'+j+'">✓</button></div>'; });
+    h+='</div>'; });
+  h+='<button class="btn" id="finishBtn"'+(L.finished&&L.synced?' disabled':'')+'>'+(L.finished?(L.synced?'Logged ✓':'Retry sharing with Hermes'):'Finish workout')+'</button>';
+  h+='<button class="btn sec" onclick="showHistory()">Exercise history</button>';
+  h+='<button class="btn sec" onclick="openBackup()">Backup / restore gym log</button>';
+  return h;
+}
+function bindGym(){
+  const d = gymDate ? new Date(gymDate+'T00:00:00') : startOfDay(new Date());
+  const key = gymKey || gymSessionFor(d) || 'Upper A'; const L=logFor(ymd(d),key);
+  document.getElementById('gymDate').onchange=e=>{ gymDate=e.target.value||null; gymKey=null; render(); };
+  document.getElementById('gymKey').onchange=e=>{ gymKey=e.target.value; render(); };
+  document.querySelectorAll('.set input').forEach(inp=>inp.addEventListener('input',()=>{ L.ex[+inp.dataset.i].sets[+inp.dataset.j][inp.dataset.f]=inp.value; save(); }));
+  document.querySelectorAll('.tick').forEach(b=>b.onclick=()=>{
+    const i=+b.dataset.i, j=+b.dataset.j, s=L.ex[i].sets[j];
+    if (!s.done){ const wi=document.querySelector('input[data-i="'+i+'"][data-j="'+j+'"][data-f="w"]'), ri=document.querySelector('input[data-i="'+i+'"][data-j="'+j+'"][data-f="r"]');
+      if (s.w==='' && wi.placeholder) s.w=wi.placeholder;
+      if (s.r==='' && ri.placeholder) s.r=ri.placeholder; }
+    s.done=!s.done; if (L.finished){ L.finished=false; L.synced=false; }
+    save(); render(); if (s.done) startRest(i<2?S.restCompound:S.restOther);
+  });
+  const fb=document.getElementById('finishBtn'); if (fb) fb.onclick=()=>{
+    if (L.finished && !L.synced){ syncLog(L); return; }
+    const done=L.ex.reduce((n,x)=>n+x.sets.filter(s=>s.done).length,0);
+    if (!done){ alert('Tick at least one set first.'); return; }
+    if (confirm('Finish and save '+done+' sets?')) finishWorkout(L);
+  };
+}
+function openBackup(){
+  openSheet('<h2>Backup / restore</h2><p class="note">Your full gym log lives on this phone. Finished workouts are also shared with Hermes as hidden data on that day\'s gym event, which you never see in Google Calendar. If the phone is lost or Chrome data is cleared, it\'s gone unless you have a backup. Save one to Google Drive or email it to yourself every few weeks.</p>'+
+    '<button class="btn" onclick="exportBackup()">Save backup file</button>'+
+    '<label class="btn sec" style="text-align:center">Restore from backup<input type="file" accept=".json,application/json" style="display:none" onchange="importBackup(this.files[0])"></label>'+
+    '<p class="note">Last backup: '+esc(S.lastBackup?new Date(S.lastBackup).toLocaleDateString('en-GB'):'never')+'</p>');
+}
+function approvalsView(){
+  const props=cachedEvents().filter(e=>e._prop && evStart(e) && evEnd(e)>new Date());
+  let h='<div class="card note">Hermes puts suggested gym sessions and meetings here every Sunday. Nothing goes into your real calendar until you approve it.</div>';
+  if (!props.length) return h+'<div class="empty">No proposals waiting.</div>';
+  return h+props.map(evCard).join('')+'<div class="note" style="text-align:center">Approve and reject buttons arrive in Phase 2.</div>';
+}
+
+/* ============ SHEETS ============ */
+function openSheet(html){
+  document.getElementById('sheetRoot').innerHTML='<div class="sheet-bg"><div class="sheet">'+html+'<button class="btn sec" onclick="closeSheet()">Close</button></div></div>';
+  history.pushState({sheet:1},'');
+}
+function closeSheet(fromPop){ const r=document.getElementById('sheetRoot'); if (!r.innerHTML) return; r.innerHTML=''; if (!fromPop && history.state&&history.state.sheet) history.back(); }
+window.addEventListener('popstate',()=>closeSheet(true));
+function openEvent(id){
+  const e=cachedEvents().find(x=>x.id===id); if (!e) return;
+  const mine=isMine(e);
+  let h='<h2>'+esc(e.summary||'(no title)')+'</h2><div class="note">'+esc(e.start.date?'All day':dLabel(evStart(e))+' · '+hm(evStart(e))+'–'+hm(evEnd(e)))+'</div>';
+  h+='<div style="margin-top:6px">'+(e._prop?'<span class="tag" style="color:var(--acc)">Proposal</span>':mine?'<span class="tag g">Created by Hermes</span>':'<span class="tag lk">🔒 Locked: Hermes can never move, edit or delete this</span>')+'</div>';
+  if (e.location) h+='<div class="note" style="margin-top:8px">📍 '+esc(e.location)+'</div>';
+  if (e.organizer&&e.organizer.email) h+='<div class="note">Organiser: '+esc(e.organizer.email)+'</div>';
+  if ((e.attendees||[]).length) h+='<div class="note">With: '+esc(e.attendees.filter(a=>!a.self).map(a=>a.displayName||a.email).join(', '))+'</div>';
+  if (e.hangoutLink) h+='<a class="btn sec" style="text-align:center;text-decoration:none" href="'+esc(e.hangoutLink)+'">Join Google Meet</a>';
+  if (e.description) h+='<div class="desc">'+esc(e.description.replace(/<br\s*\/?>/gi,'\n').replace(/<[^>]+>/g,''))+'</div>';
+  if (isGym(e)) h+='<button class="btn" onclick="closeSheet();gymDate=\''+ymd(evStart(e))+'\';gymKey=null;setTab(\'gym\')">Open workout</button>';
+  openSheet(h);
+}
+function showHistory(){
+  const names=Object.keys(S.history).sort();
+  let h='<h2>Exercise history</h2>';
+  if (!names.length) h+='<p class="note">Nothing logged yet.</p>';
+  names.forEach(n=>{ const rows=S.history[n].slice(-5).reverse();
+    h+='<div style="margin-top:12px;font-weight:600;text-transform:capitalize">'+esc(n)+'</div><table class="hist">'+rows.map(r=>'<tr><td>'+esc(r.date)+'</td><td>'+esc(r.sets.map(s=>(isNaN(s.w)?'BW':s.w)+'×'+s.r).join(', '))+'</td></tr>').join('')+'</table>'; });
+  openSheet(h);
+}
+function openSettings(){
+  let h='<h2>Settings</h2>';
+  h+='<div class="row"><span>Google account</span><span>'+(DEMO?'Demo mode':signedIn()?esc(CFG.hint):'Signed out')+'</span></div>';
+  h+='<div class="row"><span>Rest: main lifts (s)</span><input id="rc" inputmode="numeric" style="width:80px" value="'+esc(S.restCompound)+'"></div>';
+  h+='<div class="row"><span>Rest: other (s)</span><input id="ro" inputmode="numeric" style="width:80px" value="'+esc(S.restOther)+'"></div>';
+  h+='<div class="row"><span>Version</span><span>'+VERSION+'</span></div>';
+  h+='<button class="btn" onclick="saveSettings()">Save</button>';
+  h+= signedIn()&&!DEMO ? '<button class="btn sec" onclick="signOut();closeSheet()">Sign out</button>' : (!DEMO?'<button class="btn sec" onclick="closeSheet();signIn()">Sign in</button>':'');
+  h+='<p class="note" style="margin-top:12px">Locked: every event Hermes didn\'t create, including school runs (07:50–08:30, 14:50–15:30) and work meetings. The app\'s only write: finished workouts are attached as hidden data to that day\'s Hermes gym event, for your weekly review.</p>';
+  openSheet(h);
+}
+function saveSettings(){ const a=num(document.getElementById('rc').value), b=num(document.getElementById('ro').value); if(a>0)S.restCompound=a; if(b>0)S.restOther=b; save(); closeSheet(); }
+function toastErr(msg){ const m=document.getElementById('main'); const d=document.createElement('div'); d.className='banner'; d.textContent=msg; m.prepend(d); setTimeout(()=>d.remove(),6000); }
+
+/* ============ NAV ============ */
+function setTab(t){ tab=t; window.scrollTo(0,0); render(); }
+function goDay(s){ day=new Date(s+'T00:00:00'); setTab('today'); }
+document.querySelectorAll('nav button').forEach(b=>b.onclick=()=>setTab(b.dataset.tab));
+document.getElementById('prevBtn').onclick=()=>{ day=addDays(day, tab==='week'?-7:-1); render(); };
+document.getElementById('nextBtn').onclick=()=>{ day=addDays(day, tab==='week'?7:1); render(); };
+document.getElementById('dateLabel').onclick=()=>{ day=startOfDay(new Date()); render(); };
+document.getElementById('setBtn').onclick=openSettings;
+document.getElementById('refreshBtn').onclick=()=>{ if(!signedIn()){signIn();return;} boot(); };
+document.addEventListener('visibilitychange',()=>{ if(document.visibilityState==='visible' && signedIn()) boot(); });
+if ('serviceWorker' in navigator && !DEMO) navigator.serviceWorker.register('sw.js');
+
+/* ============ DEMO (?demo=1) — fake data for testing, never touches Google ============ */
+let DEMO_DB=null;
+function demoDB(){
+  if (DEMO_DB) return DEMO_DB;
+  const m=mondayOf(new Date()); const ev=[]; let n=0;
+  const add=(cal,d,s,e,summary,extra={})=>ev.push(Object.assign({id:'d'+(n++),summary,start:{dateTime:atTime(d,s).toISOString()},end:{dateTime:atTime(d,e).toISOString()},_calId:cal,organizer:{self:true,email:'k.taylor@opusflow.io'}},extra));
+  const W='\n\nWeek 1 of 4 — ease-in week. Stop every set with ~3 reps left in the tank.';
+  const gyms=[['Gym – Upper A (strength)','1. Bench press — 3 × 6–8\n2. Barbell row — 3 × 8\n3. Seated DB shoulder press — 2 × 8–10\n4. Lat pulldown — 2 × 10\n5. Incline DB curl — 2 × 12\n6. Triceps pushdown — 2 × 12'],
+    ['Gym – Lower A (strength)','1. Back squat — 3 × 6–8\n2. Romanian deadlift — 3 × 8\n3. Walking lunge — 2 × 10 each leg\n4. Leg curl — 2 × 12\n5. Standing calf raise — 3 × 12\n6. Plank — 3 × 30 s'],
+    ['Gym – Upper B (muscle)','1. Incline DB press — 3 × 10\n2. Pull-ups (assisted if needed) — 3 × 6–10\n3. Seated cable row — 3 × 12\n4. Lateral raise — 3 × 15']];
+  for (let i=0;i<5;i++){ const d=addDays(m,i);
+    add('primary',d,'08:00','08:30','School Run'); add('primary',d,'15:00','15:30','School Run');
+    if (i<3) add('T',d,'06:15','07:15',gyms[i][0],{description:gyms[i][1]+W,extendedProperties:{private:{createdBy:'hermes',kind:'gym'}}});
+  }
+  add('primary',m,'09:00','09:45','Operations Weekly',{attendees:[{email:'jane@opusflow.io'},{email:'k.taylor@opusflow.io',self:true}]});
+  add('primary',addDays(m,2),'08:15','08:45','Finance Sync',{organizer:{email:'hazel@opusflow.io'}});
+  add('P',addDays(m,7),'06:15','07:15','Gym – Upper A (strength)',{description:'Proposal'});
+  DEMO_DB={cals:[{id:'primary',summary:'k.taylor@opusflow.io'},{id:'T',summary:'Training'},{id:'P',summary:'Hermes Proposals'}],ev};
+  return DEMO_DB;
+}
+async function demoApi(path, opts){
+  const db=demoDB(); await new Promise(r=>setTimeout(r,80));
+  if (path.startsWith('/users/me/calendarList')) return {items:db.cals};
+  const m=path.match(/^\/calendars\/([^/]+)\/events(?:\/([^?]+))?(?:\?(.*))?$/);
+  if (!m) throw new Error('demo: '+path);
+  const cal=decodeURIComponent(m[1]);
+  if (m[2]){ const e=db.ev.find(x=>x.id===decodeURIComponent(m[2])&&x._calId===cal); if(!e) throw new Error('404');
+    if (opts.method==='PATCH'){ Object.assign(e, JSON.parse(JSON.stringify(opts.body))); window.__lastPatch={cal,id:e.id,body:opts.body}; }
+    return JSON.parse(JSON.stringify(e)); }
+  const q=new URLSearchParams(m[3]); const a=new Date(q.get('timeMin')), b=new Date(q.get('timeMax'));
+  return {items:JSON.parse(JSON.stringify(db.ev.filter(e=>e._calId===cal && new Date(e.start.dateTime)<b && new Date(e.end.dateTime)>a)))};
+}
+
+render(); boot();
+</script>
+<script src="https://accounts.google.com/gsi/client" async defer onload="onGisLoad()"></script>
+</body>
+</html>
